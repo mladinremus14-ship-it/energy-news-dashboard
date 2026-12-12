@@ -11,6 +11,8 @@ const parser = new Parser({
 });
 
 const path = require("path");
+const crypto = require("crypto");
+function newsNumber(title) { const key=String(title||"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "); return String(parseInt(crypto.createHash("sha256").update(key).digest("hex").slice(0,12),16)); }
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
@@ -101,7 +103,8 @@ async function fetchSource(source) {
     const cls = classify(`${title} ${summary}`);
 
     return {
-      id: `${source.name}-${index}`,
+      id: newsNumber(title),
+      newsNo: newsNumber(title),
       source: source.name,
       title,
       summary,
