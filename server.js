@@ -10,6 +10,7 @@ const parser = new Parser({
   },
 });
 
+const path = require("path");
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
@@ -67,7 +68,7 @@ function classify(text = "") {
     return {
       level: "RED",
       impact: 92,
-      sentiment: "BULLISH",
+      sentiment: "NECLAR",
     };
   }
 
@@ -105,7 +106,7 @@ async function fetchSource(source) {
       title,
       summary,
       url: item.link || source.url,
-      createdAt: item.isoDate || new Date().toISOString(),
+      createdAt: item.isoDate || null,
       level: cls.level,
       impact: cls.impact,
       sentiment: cls.sentiment,
@@ -137,7 +138,8 @@ async function refreshNews() {
     items: results
       .filter(item => includesAny(item.title, WATCH_TERMS))
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(0, 50),
+      .filter((item,i,all)=>all.findIndex(x=>x.title.toLowerCase()===item.title.toLowerCase())===i)
+      .slice(0, 80),
   };
 }
 
@@ -147,6 +149,8 @@ app.get("/api/energy-news", async (req, res) => {
   }
   res.json(cache.items);
 });
+
+app.get("/", (req,res)=>res.sendFile(path.join(__dirname,"index.html")));
 
 app.get("/api/health", (req, res) => {
   res.json({
