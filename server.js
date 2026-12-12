@@ -19,6 +19,7 @@ app.use(cors());
 app.use(express.json());
 
 const SOURCES = [
+  { name: 'Google News – US Weather', url: 'https://news.google.com/rss/search?q=(%22polar%20vortex%22%20OR%20%22Arctic%20blast%22%20OR%20%22cold%20snap%22%20OR%20%22heat%20wave%22%20OR%20%22winter%20storm%22%20OR%20%22hurricane%22%20OR%20%22freeze-offs%22%20OR%20%22heating%20degree%20days%22)%20(%22United%20States%22%20OR%20US%20OR%20Texas%20OR%20%22Gulf%20of%20Mexico%22%20OR%20NOAA)%20when%3A7d&hl=en-US&gl=US&ceid=US:en' },
   {
     name: "OilPrice",
     url: "https://oilprice.com/rss/main",
@@ -43,7 +44,7 @@ const SOURCES = [
 
 const WATCH_TERMS = [
   "wti","brent","crude","oil","natural gas","lng",
-  "opec","eia","iran","hormuz","tanker","germany","trump"
+  "opec","eia","iran","hormuz","tanker","germany","trump","polar vortex","arctic blast","arctic outbreak","cold snap","heat wave","heatwave","winter storm","hurricane","freeze-off","heating degree days","cooling degree days"
 ];
 
 function cleanText(value = "") {
