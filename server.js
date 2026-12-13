@@ -151,7 +151,12 @@ app.get("/api/energy-news", async (req, res) => {
   if (!cache.updatedAt) {
     await refreshNews();
   }
-  res.json(cache.items);
+  let alerts = [];
+  try {
+    const raw = JSON.parse(require("fs").readFileSync(path.join(__dirname,"chatgpt-alerts.json"),"utf8"));
+    alerts = raw.filter(i => i.title && i.createdAt && i.url).map(i => ({...i, id:newsNumber(i.title), newsNo:newsNumber(i.title), level:"ORANGE", impact: (i.signals?.NG?.score || i.signals?.CL?.score || 5)*10, sentiment:"NECLAR"}));
+  } catch(err) { console.log("Alert feed:",err.message); }
+  res.json([...alerts,...cache.items].filter((i,n,a)=>a.findIndex(x=>x.newsNo===i.newsNo)===n));
 });
 
 app.get("/", (req,res)=>res.sendFile(path.join(__dirname,"index.html")));
