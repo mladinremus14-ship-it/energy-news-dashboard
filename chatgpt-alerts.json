@@ -1,9 +1,9 @@
 [
   {
     "id": "gfs-20261213-00z",
-    "title": "NATGAS SUA – GFS 00Z: +32,2 HDD",
-    "summary": "GFS 350,6 HDD; anterior 318,4. ECMWF 12Z: 354,5 HDD. Impact estimat bullish 8/10; reacția prețului neconfirmată.",
-    "source": "ChatGPT · Arc Research",
+    "title": "Corecție meteo SUA – GFS 00Z neconfirmat",
+    "summary": "Valoarea de 350,6 HDD și diferența +32,2 HDD sunt retrase. Valorile raportate anterior: GFS 12Z 328,4; GFS 18Z 318,4; ECMWF 12Z 354,5 HDD. Verificare independentă a sursei și a perioadei necesară. Fără semnal de tranzacționare.",
+    "source": "ChatGPT · Corecție",
     "url": "https://www.getarcresearch.com/commodities/natural-gas/weather",
     "createdAt": "2026-12-13T06:03:00Z",
     "markets": [
@@ -12,9 +12,8 @@
     ],
     "signals": {
       "NG": {
-        "direction": "bullish",
-        "score": 8,
-        "reason": "Creșterea HDD sugerează cerere mai mare de încălzire."
+        "direction": "unclear",
+        "reason": "Datele GFS 00Z nu sunt confirmate."
       }
     }
   }
