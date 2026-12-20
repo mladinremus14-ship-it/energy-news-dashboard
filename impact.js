@@ -82,10 +82,27 @@ function measure(published, series, now) {
     if (!peak || Math.abs(change) > Math.abs(peak.change)) peak = { minute: m, change };
     if (sampled) points.push(change);
   }
-  return { status: "ok", t0, points, peak, count };
+  const segments = horizons.map((end, i) => {
+    if (!Number.isFinite(points[i]) || i === 0) return points[i];
+    if (!Number.isFinite(points[i-1])) return points[i-1];
+    const startPrice = values.get(t0 + horizons[i-1] * MINUTE);
+    const endPrice = values.get(t0 + end * MINUTE);
+    return startPrice > 0 ? 100 * (endPrice - startPrice) / startPrice : "missing";
+  });
+  return { status: "ok", t0, points, segments, peak, count };
 }
 
-function makeImpactFeed(request = fetch, clock = Date.now) {
+// All viewers share one delayed history per instrument. Honour provider
+// backoff across both symbols instead of issuing a burst on every page load.
+function makeImpactFeed(request = fetch, clock = Date.now, client = "EnergyNewsDashboard/1.0") {
+  let pausedUntil = 0;
+  let backoff = 5 * MINUTE;
+  function pause(response) {
+    const value = response.headers?.get("retry-after");
+    const resume = value && /^\d+$/.test(value) ? clock() + Number(value) * 1000 : Date.parse(value);
+    pausedUntil = Math.max(clock() + backoff, Number.isFinite(resume) ? resume : 0);
+    backoff = Math.min(60 * MINUTE, backoff * 2);
+  }
   const cache = new Map();
   async function getSeries(market, symbol) {
     let entry = cache.get(market);
@@ -95,20 +112,28 @@ function makeImpactFeed(request = fetch, clock = Date.now) {
     }
     if (entry.task) return entry.task;
     if (clock() < entry.retry) return entry;
+    if (clock() < pausedUntil) {
+      entry.stale = true;
+      return entry;
+    }
     entry.task = (async () => {
       try {
         const url = "https://query1.finance.yahoo.com/v8/finance/chart/" +
           encodeURIComponent(symbol) + "?interval=1m&range=5d&includePrePost=true";
         const response = await request(url, {
           signal: AbortSignal.timeout(9000),
-          headers: { Accept: "application/json", "User-Agent": "NatgasOilNewsPro/1.0 (+https://natgas-oil-news-pro.onrender.com)" },
+          headers: { Accept: "application/json", "User-Agent": client },
         });
+        if (response.status === 429 || response.status === 503 && response.headers?.get("retry-after")) pause(response);
         if (!response.ok) throw Error("HTTP " + response.status);
         const series = parseBars(await response.json(), symbol, clock());
         if (series.latest < entry.series?.latest) throw Error("older series");
         entry.series = series;
         entry.stale = false;
-        entry.retry = clock() + 3 * MINUTE;
+        // On weekends the last closed session rarely changes. Once the
+        // regular session resumes, allow a refresh after five minutes.
+        entry.retry = clock() + 5 * MINUTE;
+        if (!inSession(clock()) && !inSession(clock() + 30 * MINUTE) && clock() - series.latest > 90 * MINUTE) entry.retry = clock() + 30 * MINUTE;
       } catch (error) {
         console.warn("Minute history", symbol, error.message);
         entry.stale = true;
@@ -123,7 +148,9 @@ function makeImpactFeed(request = fetch, clock = Date.now) {
   return async function impact(items, quotes) {
     const contract = quotes?.CL?.contract;
     const oil = /^CL[FGHJKMNQUVXZ]\d{2}$/.test(contract) ? contract + ".NYM" : "CL=F";
-    const [NG, CL] = await Promise.all([getSeries("NG", "NG=F"), getSeries("CL", oil)]);
+    const NG = await getSeries("NG", "NG=F");
+    const CL = await getSeries("CL", oil);
+    if (!NG.stale && !CL.stale) backoff = 5 * MINUTE;
     const now = clock();
     const describe = e => ({ symbol: e.symbol, latest: e.series?.latest || null, stale: e.stale });
     const news = [];
@@ -133,7 +160,7 @@ function makeImpactFeed(request = fetch, clock = Date.now) {
       // Only event measurements, never a public copy of the underlying OHLC feed.
       news.push({ ...item, moves: { NG: measure(t, NG.series, now), CL: measure(t, CL.series, now) } });
     }
-    return { horizons, NG: describe(NG), CL: describe(CL), news };
+    return { horizons, pausedUntil: pausedUntil > now ? pausedUntil : null, NG: describe(NG), CL: describe(CL), news };
   };
 }
 

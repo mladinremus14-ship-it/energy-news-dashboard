@@ -88,3 +88,32 @@ test("one unavailable feed never zeroes the other market", async () => {
   assert.equal(result.news[0].moves.CL.status,"unavailable");
   assert.equal(result.news[0].moves.NG.status,"ok");
 });
+test("a rate limit pauses requests for both markets until Retry-After, then recovers",async () => {
+  let attempts = 0, current = now;
+  const feed = makeImpactFeed(async url=>{
+    attempts++;
+    if (attempts === 1) return {ok:false,status:429,headers:{get:()=>"720"}};
+    const symbol = decodeURIComponent(new URL(url).pathname.split("/").at(-1));
+    return {ok:true,json:async()=>sample(symbol)};
+  },()=>current);
+  const a = await feed([],{});
+  assert.equal(attempts,1);
+  assert.equal(a.pausedUntil,now + 12*minute);
+  current += 10*minute;
+  await feed([],{});
+  assert.equal(attempts,1);
+  current += 2*minute;
+  const b = await feed([],{});
+  assert.equal(attempts,3);
+  assert.equal(b.pausedUntil,null);
+  assert.ok(b.NG.latest && b.CL.latest);
+});
+test("interval returns use the price at the beginning of each window, without bridging holes", () => {
+  const bars = parseBars(sample(), "NG=F", now);
+  const a = measure(t, bars, now);
+  assert.deepEqual(a.segments,[1,-6000/4040,2000/3980,0.5]);
+  bars.values.delete(t+15*minute);
+  const b = measure(t, bars, now);
+  assert.deepEqual(b.segments,[1,"missing","missing",0.5]);
+  assert.equal(b.points[2],0);
+});

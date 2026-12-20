@@ -3,10 +3,11 @@ const cors = require("cors");
 const Parser = require("rss-parser");
 
 const app = express();
+const clientName = "Mozilla/5.0 EnergyNewsDashboard/1.0";
 const parser = new Parser({
   timeout: 12000,
   headers: {
-    "User-Agent": "Mozilla/5.0 EnergyNewsDashboard/1.0",
+    "User-Agent": clientName,
   },
 });
 
@@ -16,7 +17,7 @@ function newsNumber(title) { const key=String(title||"").normalize("NFKC").trim(
 const { makeQuoteFeed } = require("./quotes");
 const getQuotes = makeQuoteFeed();
 const { makeImpactFeed } = require("./impact");
-const getImpact = makeImpactFeed();
+const getImpact = makeImpactFeed(fetch, Date.now, clientName);
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
