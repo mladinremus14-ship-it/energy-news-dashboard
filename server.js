@@ -13,6 +13,8 @@ const parser = new Parser({
 const path = require("path");
 const crypto = require("crypto");
 function newsNumber(title) { const key=String(title||"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "); return String(parseInt(crypto.createHash("sha256").update(key).digest("hex").slice(0,12),16)); }
+const { makeQuoteFeed } = require("./quotes");
+const getQuotes = makeQuoteFeed();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
@@ -146,6 +148,12 @@ async function refreshNews() {
       .slice(0, 80),
   };
 }
+
+app.get("/api/quotes", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store").json(await getQuotes());
+  } catch (error) { next(error); }
+});
 
 app.get("/api/energy-news", async (req, res) => {
   if (!cache.updatedAt) {
