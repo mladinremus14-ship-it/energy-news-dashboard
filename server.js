@@ -15,6 +15,8 @@ const crypto = require("crypto");
 function newsNumber(title) { const key=String(title||"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "); return String(parseInt(crypto.createHash("sha256").update(key).digest("hex").slice(0,12),16)); }
 const { makeQuoteFeed } = require("./quotes");
 const getQuotes = makeQuoteFeed();
+const { makeImpactFeed } = require("./impact");
+const getImpact = makeImpactFeed();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
@@ -123,6 +125,7 @@ async function fetchSource(source) {
 let cache = {
   updatedAt: null,
   items: [],
+  history: [],
 };
 
 async function refreshNews() {
@@ -139,13 +142,14 @@ async function refreshNews() {
     })
   );
 
+  const history = results
+    .filter(item => includesAny(item.title, WATCH_TERMS))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .filter((item,i,all) => all.findIndex(x => x.title.toLowerCase() === item.title.toLowerCase()) === i);
   cache = {
     updatedAt: new Date().toISOString(),
-    items: results
-      .filter(item => includesAny(item.title, WATCH_TERMS))
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .filter((item,i,all)=>all.findIndex(x=>x.title.toLowerCase()===item.title.toLowerCase())===i)
-      .slice(0, 80),
+    items: history.slice(0, 80),
+    history: history.slice(0, 400),
   };
 }
 
@@ -155,17 +159,30 @@ app.get("/api/quotes", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.get("/api/energy-news", async (req, res) => {
-  if (!cache.updatedAt) {
-    await refreshNews();
-  }
+function withAlerts(items) {
   let alerts = [];
   try {
     const raw = JSON.parse(require("fs").readFileSync(path.join(__dirname,"chatgpt-alerts.json"),"utf8"));
     alerts = raw.filter(i => i.title && i.createdAt && i.url).map(i => ({...i, id:newsNumber(i.title), newsNo:newsNumber(i.title), level:"ORANGE", impact: (i.signals?.NG?.score || i.signals?.CL?.score || 5)*10, sentiment:"NECLAR"}));
   } catch(err) { console.log("Alert feed:",err.message); }
-  res.json([...alerts,...cache.items].filter((i,n,a)=>a.findIndex(x=>x.newsNo===i.newsNo)===n));
+  return [...alerts,...items].filter((i,n,a) => a.findIndex(x => x.newsNo === i.newsNo) === n);
+}
+
+app.get("/api/energy-news", async (req, res) => {
+  if (!cache.updatedAt) await refreshNews();
+  res.json(withAlerts(cache.items));
 });
+
+app.get("/api/news-impact", async (req, res, next) => {
+  try {
+    const quotes = await getQuotes();
+    if (!cache.updatedAt) await refreshNews();
+    const result = await getImpact(withAlerts(cache.history), quotes);
+    res.set("Cache-Control", "no-store").json(result);
+  } catch (error) { next(error); }
+});
+
+app.get("/impact-view.js", (req,res) => res.sendFile(path.join(__dirname, "impact-view.js")));
 
 app.get("/", (req,res)=>res.sendFile(path.join(__dirname,"index.html")));
 
